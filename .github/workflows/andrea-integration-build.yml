@@ -1,0 +1,74 @@
+name: Andrea RVX CSSR integration build
+on:
+  push:
+    branches: [andrea-rvx-settings-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout CSSR integration
+        uses: actions/checkout@v4
+        with:
+          path: cssr
+      - name: Checkout Andrea RVX v4.4.0-dev.9
+        uses: actions/checkout@v4
+        with:
+          repository: anddea/revanced-patches
+          ref: v4.4.0-dev.9
+          path: rvx
+      - name: Overlay integration and settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd rvx
+          mkdir -p extensions/shared/src/main/java/app/morphe/extension/youtube/patches/shorts
+          cp ../cssr/integration/anddea/extensions/shared/src/main/java/app/morphe/extension/youtube/patches/shorts/CssrShortsSearch.java extensions/shared/src/main/java/app/morphe/extension/youtube/patches/shorts/
+          mkdir -p patches/src/main/kotlin/app/morphe/patches/youtube/shorts/cssr
+          cp ../cssr/integration/anddea/patches/src/main/kotlin/app/morphe/patches/youtube/shorts/cssr/CssrCompactShortsSearchPatch.kt patches/src/main/kotlin/app/morphe/patches/youtube/shorts/cssr/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("extensions/shared/src/main/java/app/morphe/extension/youtube/settings/Settings.java")
+          s=p.read_text()
+          marker="    private static Setting.Availability customThemeAvailability"
+          if "CSSR_COMPACT_SHORTS_SEARCH" not in s:
+              s=s.replace(marker, '    public static final BooleanSetting CSSR_COMPACT_SHORTS_SEARCH = new BooleanSetting("cssr_compact_shorts_search", FALSE);\n\n'+marker)
+          p.write_text(s)
+          p=Path("patches/src/main/resources/youtube/settings/xml/revanced_prefs.xml")
+          s=p.read_text()
+          row='            <SwitchPreference android:title="@string/cssr_compact_shorts_search_title" android:key="cssr_compact_shorts_search" android:summary="@string/cssr_compact_shorts_search_summary" android:defaultValue="false" />\n'
+          marker='    <!-- PREFERENCE_SCREEN: SHORTS\n'
+          if "cssr_compact_shorts_search" not in s:
+              s=s.replace(marker,row+marker)
+          p.write_text(s)
+          p=Path("patches/src/main/resources/youtube/settings/host/values/strings.xml")
+          s=p.read_text()
+          if "cssr_compact_shorts_search_title" not in s:
+              s=s.replace("</resources>", '    <string name="cssr_compact_shorts_search_title">Compact Shorts search results</string>\n    <string name="cssr_compact_shorts_search_summary">Show Shorts-only search results as a compact horizontal strip on landscape tablets. Experimental.</string>\n</resources>')
+          p.write_text(s)
+          p=Path("patches/src/main/kotlin/app/morphe/patches/youtube/utils/patch/PatchList.kt")
+          s=p.read_text()
+          marker="    CUSTOM_SHORTS_ACTION_BUTTONS("
+          entry='    CSSR_COMPACT_SHORTS_SEARCH(\n        "Compact Shorts search results",\n        "Adds an option to compact Shorts-only search results on landscape tablets."\n    ),\n'
+          if "CSSR_COMPACT_SHORTS_SEARCH(" not in s:
+              s=s.replace(marker,entry+marker)
+          p.write_text(s)
+          PY
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+      - name: Build Andrea patches
+        working-directory: rvx
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew --no-daemon :patches:buildAndroid
+      - name: Upload patch bundle (only if build succeeds)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cssr-andrea-rvx-mpp
+          path: rvx/patches/build/libs/*.mpp
+          if-no-files-found: error
