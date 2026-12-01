@@ -1,0 +1,34 @@
+name: Publish CSSR experimental release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-experimental-release.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download previously compiled CSSR Morphe artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run download 46635995652 --repo "${GITHUB_REPOSITORY}" --name cssr-morphe-mpp --dir dist
+          find dist -type f -maxdepth 3 -print
+          MPP="$(find dist -type f -name '*.mpp' -print -quit)"
+          test -n "$MPP"
+          cp "$MPP" CSSR_Compact_Shorts_Search_Results.mpp
+          file CSSR_Compact_Shorts_Search_Results.mpp
+      - name: Publish prerelease with downloadable MPP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create v0.1.0-experimental CSSR_Compact_Shorts_Search_Results.mpp             --repo "${GITHUB_REPOSITORY}"             --title "CSSR v0.1.0-experimental"             --prerelease             --notes "Experimental standalone Morphe patch bundle for compact Shorts search results. Not the Andrea RVX settings-integrated build. Runtime behavior is unverified; test cautiously and report compatibility issues."
