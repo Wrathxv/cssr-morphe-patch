@@ -1,0 +1,47 @@
+name: Build CSSR Morphe patch
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout CSSR source
+        uses: actions/checkout@v4
+        with:
+          path: cssr
+      - name: Checkout official Morphe template
+        uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-patches-template
+          ref: dev
+          path: template
+      - name: Overlay CSSR sources
+        shell: bash
+        run: |
+          mkdir -p template/patches/src/main/kotlin/app/cssr/patches/youtube
+          mkdir -p template/extensions/extension/src/main/java/app/cssr/extension/youtube
+          cp cssr/patches/src/main/kotlin/app/cssr/patches/youtube/ShortsSearchCompactPatch.kt template/patches/src/main/kotlin/app/cssr/patches/youtube/
+          cp cssr/extensions/extension/src/main/java/app/cssr/extension/youtube/ShortsSearchCompactRuntime.java template/extensions/extension/src/main/java/app/cssr/extension/youtube/
+          cp cssr/extensions/extension/build.gradle.kts template/extensions/extension/build.gradle.kts
+          sed -i 's/group = "app.template"/group = "app.cssr"/' template/patches/build.gradle.kts
+          sed -i 's/name = "UserXYZ Patches"/name = "CSSR Morphe Patch"/' template/patches/build.gradle.kts
+          sed -i 's/description = "Patches for apps I like"/description = "Compact Shorts search results patch"/' template/patches/build.gradle.kts
+          sed -i 's#git@github.com:UserXYZ/morphe-patches.git#https://github.com/Wrathxv/cssr-morphe-patch#' template/patches/build.gradle.kts
+          sed -i 's/author = "Awesome dev"/author = "CSSR contributors"/' template/patches/build.gradle.kts
+      - name: Build Morphe patch bundle
+        working-directory: template
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./gradlew --no-daemon buildAndroid
+      - name: Upload .mpp bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: cssr-morphe-mpp
+          path: template/patches/build/libs/*.mpp
+          if-no-files-found: error
